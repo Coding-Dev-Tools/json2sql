@@ -24,3 +24,24 @@ test("smoke: required repo files present", () => {
     assert.ok(fs.existsSync(path.join(root, f)), `${f} must exist`);
   }
 });
+
+test("smoke: README documents supported install paths only", () => {
+  const readmePath = path.join(__dirname, "..", "README.md");
+  assert.ok(fs.existsSync(readmePath), "README.md must exist");
+
+  const readme = fs.readFileSync(readmePath, "utf8");
+
+  const installPaths = [
+    ["pip install git+https://", "pip install from git"],
+    ["brew tap ", "Homebrew tap"],
+    ["scoop bucket add ", "Scoop bucket"],
+  ];
+  for (const [needle, label] of installPaths) {
+    assert.ok(readme.includes(needle), `README must document ${label}`);
+  }
+
+  assert.ok(
+    !/npm\s+install\s+(?:-g|--global)\s+json2sql(?![\w-])/i.test(readme),
+    "README must not advertise `npm install -g json2sql`: npm `json2sql` is an unrelated third-party package"
+  );
+});
