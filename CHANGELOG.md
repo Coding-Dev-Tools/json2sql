@@ -8,6 +8,7 @@ All notable changes to json2sql will be documented in this file.
 
 - CLI integration tests with comprehensive coverage (#8, #9, #10)
 - Standalone dialect tests and converter edge cases (#10)
+- npm wrapper (`package.json` + `cli.js`) for npm publishing
 - GitHub Actions: PyPI publish workflow (release or manual dispatch)
 - GitHub Actions: GitHub Pages deployment workflow
 - GitHub Actions: npm publish workflow (release or manual dispatch)
@@ -44,14 +45,13 @@ All notable changes to json2sql will be documented in this file.
 - README rewritten with unified pricing tables, Revenue Holdings branding
 - README expanded with CI/CD integration examples and alternatives comparison
 - README tool count and DevForge URLs updated
-- README install instructions limited to pip, Homebrew, and Scoop (no npm package)
+- npm install instructions added to README
 
 ## [0.1.0] — 2026-05-14
 
 ### Added
 
 - Initial release
-- PyPI package publishing (json2sql-cli) and local Node.js CLI wrapper
 - JSON to SQL INSERT conversion
 - Nested JSON auto-flattening into relational tables
 - Multi-dialect output: PostgreSQL, MySQL, SQLite

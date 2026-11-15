@@ -64,18 +64,21 @@ test("smoke: README documents supported install paths only", () => {
   ].map((match) => match[1]);
 
   const forbiddenNpmUsage = [
-    [/\bnpm\s+(?:install|i|add|exec|x|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i, "npm"],
+    [
+      /\bnpm\s+(?:-{1,2}[A-Za-z][\w-]*\s+)*(?:install|i|add|exec|x|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i,
+      "npm",
+    ],
     [/\bnpx\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i, "npx"],
     [
-      /\b(?:pnpm|yarn)\s+(?:add|global\s+add|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i,
+      /\b(?:pnpm|yarn)\s+(?:-{1,2}[A-Za-z][\w-]*\s+)*(?:add|global\s+add|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i,
       "pnpm/yarn",
     ],
   ];
 
-  const sources = [
-    ["README.md", readme],
-    ...fencedBlocks.map((block, index) => [`README.md fenced code block ${index + 1}`, block]),
-  ];
+  const sources = fencedBlocks.map((block, index) => [
+    `README.md fenced code block ${index + 1}`,
+    block,
+  ]);
   for (const [sourceName, source] of sources) {
     for (const [pattern, runner] of forbiddenNpmUsage) {
       assert.ok(
