@@ -30,18 +30,58 @@ test("smoke: README documents supported install paths only", () => {
   assert.ok(fs.existsSync(readmePath), "README.md must exist");
 
   const readme = fs.readFileSync(readmePath, "utf8");
+  const lines = readme.split(/\r?\n/);
 
-  const installPaths = [
-    ["pip install git+https://", "pip install from git"],
+  const installStart = lines.findIndex((line) => /^##\s+Install(?:ation)?\s*$/i.test(line));
+  assert.notStrictEqual(installStart, -1, "README must have an Install section");
+  const nextHeading = lines.findIndex(
+    (line, index) => index > installStart && /^##\s+/.test(line)
+  );
+  const installSection = lines
+    .slice(installStart + 1, nextHeading === -1 ? undefined : nextHeading)
+    .join("\n");
+
+  assert.match(
+    installSection,
+    /pip install (?:json2sql-cli|git\+https:\/\/github\.com\/Coding-Dev-Tools\/json2sql(?:\.git)?)/,
+    "README Install section must document `pip install json2sql-cli` (or the documented git fallback)"
+  );
+  assert.match(
+    installSection,
+    /\bjson2sql-cli\b/,
+    "README Install section must name the json2sql-cli package"
+  );
+
+  for (const [needle, label] of [
     ["brew tap ", "Homebrew tap"],
     ["scoop bucket add ", "Scoop bucket"],
-  ];
-  for (const [needle, label] of installPaths) {
-    assert.ok(readme.includes(needle), `README must document ${label}`);
+  ]) {
+    assert.ok(installSection.includes(needle), `README must document ${label}`);
   }
 
-  assert.ok(
-    !/npm\s+install\s+(?:-g|--global)\s+json2sql(?![\w-])/i.test(readme),
-    "README must not advertise `npm install -g json2sql`: npm `json2sql` is an unrelated third-party package"
-  );
+  const fencedBlocks = [
+    ...readme.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm),
+  ].map((match) => match[1]);
+
+  const forbiddenNpmUsage = [
+    [/\bnpm\s+(?:install|i|add|exec|x|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i, "npm"],
+    [/\bnpx\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i, "npx"],
+    [
+      /\b(?:pnpm|yarn)\s+(?:add|global\s+add|dlx)\b[^\n]*\bjson2sql(?:-cli)?(?![\w.-])/i,
+      "pnpm/yarn",
+    ],
+  ];
+
+  const sources = [
+    ["README.md", readme],
+    ...fencedBlocks.map((block, index) => [`README.md fenced code block ${index + 1}`, block]),
+  ];
+  for (const [sourceName, source] of sources) {
+    for (const [pattern, runner] of forbiddenNpmUsage) {
+      assert.ok(
+        !pattern.test(source),
+        `${sourceName} must not use \`${runner}\` to install or run json2sql: npm \`json2sql\` is an unrelated third-party package and this project publishes no npm package`
+      );
+    }
+  }
 });
