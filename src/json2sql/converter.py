@@ -74,7 +74,7 @@ class JSONToSQLConverter:
             else:
                 columns = self._infer_columns(objects)
         else:
-            columns = {"value": "TEXT"}
+            columns = {"value": self._primitive_column_type(data) if isinstance(data, list) else "TEXT"}
 
         statements = []
         if columns:
@@ -127,9 +127,12 @@ class JSONToSQLConverter:
                         row.append(format_value(None, self.dialect))
                 else:
                     raw = obj.get(col_name)
-                    if self.flatten and isinstance(raw, dict):
-                        # Nested object already handled via flattened keys above
-                        continue
+                    if self.flatten and (
+                        isinstance(raw, dict)
+                        or (isinstance(raw, list) and raw and all(isinstance(v, dict) for v in raw))
+                    ):
+                        # Structured value is emitted in flattened columns or child tables.
+                        row.append(format_value(None, self.dialect))
                     else:
                         row.append(format_value(raw, self.dialect))
             rows.append(row)
@@ -148,12 +151,21 @@ class JSONToSQLConverter:
 
     def _convert_primitives(self, values: list, table_name: str) -> str:
         """Convert a list of primitive values to SQL."""
-        col_type = sql_type_for(values[0] if values else None, self.dialect)
+        col_type = self._primitive_column_type(values)
         columns = {"value": col_type}
         rows = [[format_value(v, self.dialect)] for v in values]
         parts = [create_table_sql(table_name, columns, self.dialect)]
         parts.append(insert_sql(table_name, ["value"], rows, self.dialect))
         return "\n\n".join(parts)
+
+    def _primitive_column_type(self, values: list) -> str:
+        """Infer the single value column using the same rules as object rows."""
+        col_type = None
+        for value in values:
+            inferred = self._infer_type(value)
+            if inferred is not None:
+                col_type = self._merge_type(col_type, inferred)
+        return col_type if col_type is not None else "TEXT"
 
     def _infer_type(self, value: object) -> str | None:
         """Return the SQL type for ``value``, or ``None`` when it is NULL.
@@ -217,6 +229,8 @@ class JSONToSQLConverter:
                 if isinstance(value, dict) and self.flatten:
                     for sub_key, sub_value in value.items():
                         flat_key = f"{key}_{sub_key}"
+                        if flat_key in columns and flat_map.get(flat_key) != (key, sub_key):
+                            raise ValueError(f"Flattened column collision: {flat_key!r}")
                         inferred = self._infer_type(sub_value)
                         if flat_key not in columns:
                             columns[flat_key] = inferred
@@ -234,6 +248,8 @@ class JSONToSQLConverter:
                     # Skip - goes to separate table
                     pass
                 else:
+                    if key in flat_map:
+                        raise ValueError(f"Flattened column collision: {key!r}")
                     inferred = self._infer_type(value)
                     if key not in columns:
                         columns[key] = inferred

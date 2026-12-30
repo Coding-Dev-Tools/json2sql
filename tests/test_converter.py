@@ -1,6 +1,7 @@
 """Tests for json2sql converter."""
 
 import json
+import sqlite3
 
 import pytest
 
@@ -535,3 +536,49 @@ class TestGenerateSchema:
         assert data["project"]["version"] == __version__, (
             f"pyproject.toml version ({data['project']['version']}) != __init__.__version__ ({__version__})"
         )
+
+
+class TestNestedJSONSerialization:
+    def test_sqlite_nested_values_round_trip(self):
+        records = [
+            {
+                "id": 1,
+                "meta": {"team": "O'Brien", "tags": ["one", "two"], "enabled": True, "empty": None, "accent": "café"},
+                "items": ["one", "two", "say 'hi'", "line\nnext"],
+            },
+            {"id": 2, "meta": {"path": "C:\\Users", "empty": {}}, "items": []},
+        ]
+        conv = JSONToSQLConverter(dialect=Dialect.SQLITE)
+        with sqlite3.connect(":memory:") as connection:
+            connection.executescript(conv.convert(json.dumps(records)))
+            rows = connection.execute('SELECT id, meta, items FROM "data" ORDER BY id').fetchall()
+        assert [(i, json.loads(m), json.loads(v)) for i, m, v in rows] == [
+            (r["id"], r["meta"], r["items"]) for r in records
+        ]
+
+    def test_sqlite_nested_single_object_and_scalar(self):
+        record = {"label": "O'Brien", "meta": {"nil": None}, "values": ["one", "two"]}
+        conv = JSONToSQLConverter(dialect=Dialect.SQLITE)
+        with sqlite3.connect(":memory:") as connection:
+            connection.executescript(conv.convert(json.dumps(record)))
+            row = connection.execute('SELECT label, meta, "values" FROM "data"').fetchone()
+        assert row[0] == record["label"]
+        assert json.loads(row[1]) == record["meta"]
+        assert json.loads(row[2]) == record["values"]
+
+    def test_postgres_nested_json_format(self):
+        from json2sql.dialects import format_value
+
+        value = {"team": "O'Brien", "list": [True, None]}
+        literal = format_value(value, Dialect.POSTGRES)
+        assert json.loads(literal[1:-1].replace("''", "'")) == value
+
+    def test_mysql_nested_json_hex_format(self):
+        from json2sql.dialects import format_value
+
+        value = {"path": "C:\\Users", "team": "O'Brien", "accent": "café"}
+        literal = format_value(value, Dialect.MYSQL)
+        prefix, suffix = "CONVERT(X'", "' USING utf8mb4)"
+        assert literal.startswith(prefix) and literal.endswith(suffix)
+        payload = literal[len(prefix) : -len(suffix)]
+        assert json.loads(bytes.fromhex(payload).decode("utf-8")) == value

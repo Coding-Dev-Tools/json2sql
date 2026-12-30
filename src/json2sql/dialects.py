@@ -1,5 +1,6 @@
 """SQL dialect definitions and formatting."""
 
+import json
 from enum import Enum
 from typing import Any
 
@@ -76,6 +77,14 @@ def format_value(value: Any, dialect: Dialect) -> str:
         return f"'{escaped}'"
     if isinstance(value, int | float):
         return str(value)
+    if isinstance(value, dict | list):
+        # Preserve structured data as valid JSON, not Python repr.
+        serialized = json.dumps(value)
+        if dialect == Dialect.MYSQL:
+            # JSON escape sequences must survive MySQL's SQL string parsing,
+            # regardless of NO_BACKSLASH_ESCAPES.
+            return f"CONVERT(X'{serialized.encode('utf-8').hex()}' USING utf8mb4)"
+        return format_value(serialized, dialect)
     return f"'{value}'"
 
 
